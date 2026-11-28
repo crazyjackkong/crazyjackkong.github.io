@@ -1269,7 +1269,11 @@ function overviewTab(body, rows) {
   const referenceRows=[...filtered,...rows];
   const schoolRow=referenceRows.find(row=>schoolNotes(row.school)[0]?.[0]==='小学') ||
     referenceRows.find(row=>available(row.school)) || representative;
-  const gapRow=referenceRows.find(row=>available(row.gap)) || representative;
+  const gapRow=referenceRows.find(row=>{
+    const gap=String(row.gap ?? '');
+    return (typeof row.gap==='number' && row.gap>0) ||
+      (!gap.startsWith('楼位参考｜') && /\d+(?:\.\d+)?\s*(?:米|m)(?![a-z㎡²\d])/.test(gap));
+  }) || referenceRows.find(row=>available(row.gap)) || representative;
   const farRow=referenceRows.find(row=>available(row.far)) || representative;
   const section=node('section','section-card');
   section.append(node('h3','','小区与周边'));
