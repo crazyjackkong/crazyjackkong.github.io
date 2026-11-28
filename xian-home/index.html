@@ -149,7 +149,10 @@
       padding: 10px 11px; display: flex; justify-content: space-between; align-items: flex-start; gap: 10px;
       min-height: 48px; line-height: 1.45;
     }
-    .listing > summary strong { display: block; font-size: 14px; overflow-wrap: anywhere; }
+    .listing > summary strong {
+      display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3;
+      overflow: hidden; overflow-wrap: anywhere; font-size: 14px;
+    }
     .listing > summary span { font-size: 12px; color: var(--muted); overflow-wrap: anywhere; }
     .listing .listing-price { font-size: 14px; color: var(--accent); font-variant-numeric: tabular-nums; flex: 0 0 auto; max-width: 46%; text-align: right; white-space: normal; }
     .listing-panel { padding: 4px 11px 13px; border-top: 1px solid var(--line); }
@@ -383,8 +386,10 @@ function rawRange(value) {
   if (typeof value !== 'string') return null;
   const scan = value.normalize('NFKC').trim()
     .replace(/,/g,'').replace(/^(约|参考约|参考总价|同档挂牌参考|公开挂牌参考)\s*/,'');
-  const hit = scan.match(/^(\d+(?:\.\d+)?)\s*(?:万元?|万|m2|㎡|元\/m2|元\/㎡)?\s*(?:[–—\-~至到]\s*(?:<|不足|不到|≤|不超过)?\s*(\d+(?:\.\d+)?))?/);
-  if (!hit || scan.slice(0,hit[0].length).includes('号')) return null;
+  const hit = scan.match(/^(\d+(?:\.\d+)?)\s*(?:万元?|万|m2|㎡|平方米|平米|元\/m2|元\/㎡|公里|千米|km|米|m\b)?\s*(?:[–—\-~至到]\s*(?:<|不足|不到|≤|不超过)?\s*(\d+(?:\.\d+)?))?/i);
+  if (!hit)return null;
+  const rest=scan.slice(hit[0].length).trimStart();
+  if(rest && !/^(?:[（(，、,；;。]|万元?|万|m2|㎡|平方米|平米|元\/m2|元\/㎡|公里|千米|km|米|m\b)/i.test(rest))return null;
   return pair(hit[1],hit[2] || hit[1]);
 }
 
@@ -396,6 +401,7 @@ function plausiblyHistorical(row) {
 }
 
 function priceOf(row, limit) {
+  if (row.status==='已归并') return {range:null,kind:'原表已归并',shown:null};
   if (Array.isArray(row.budgetPrice) && row.budgetPrice.length === 2) {
     const explicit = pair(row.budgetPrice[0],row.budgetPrice[1]);
     if (explicit) return {range:explicit,kind:row.priceKind || '本轮价格参考',shown:row.budgetShown};
@@ -765,6 +771,7 @@ function rangeText(value, unit='', format=numberFormat) {
 }
 
 function priceText(row) {
+  if(row.status==='已归并')return '已归并';
   const shown=String(row.price.shown || '');
   return row.price.range && /不足|不到|低于/.test(shown) ? shown : rangeText(row.price.range,' 万');
 }
@@ -919,7 +926,8 @@ function matchesFilters(row, f) {
   if (f.status && row.status!==f.status && !(markedOnly && passed)) return false;
   if (f.region && row.region!==f.region || f.board && row.board!==f.board || f.trade && row.trade!==f.trade) return false;
   if (f.product && (f.product==='low' ? !['mid','villa'].includes(row.type) : row.type!==f.product)) return false;
-  if (f.generation && !String(row.generation || '').replace(/第/g,'').includes(f.generation)) return false;
+  if (f.generation && (f.generation==='四代' ? !isFourthGeneration(row) :
+      !String(row.generation || '').replace(/第/g,'').includes(f.generation))) return false;
   if (f.price!==null && (!row.price.range || row.price.range[1]>f.price+.00001)) return false;
   if (f.distance!==null && (!row.drive || row.drive[1]>f.distance)) return false;
   if (f.walk!==null && (!row.metroWalk || row.metroWalk[1]>f.walk)) return false;
@@ -1141,7 +1149,7 @@ function listingCard(row) {
       ['建筑面积',fieldRange(row.areaRange,' ㎡')||fieldValue(row.area,' ㎡')],
       ['测绘套内',fieldValue(row.survey,' ㎡')],['预测或宣传套内',fieldValue(row.forecast,' ㎡')],
       ['核实专用露台',fieldValue(row.terrace,' ㎡')],['核实实得',fieldValue(row.actual,' ㎡')],
-      ['测绘 / 实得占建面',fieldPercent(row.yield)],['预测套内占建面',fieldPercent(row.forecastYield)],
+      ['实测得房率',fieldPercent(row.yield)],['预测套内占建面',fieldPercent(row.forecastYield)],
       ['同档实得参考',fieldValue(row.areaAnalog,' ㎡')],['同档使用率（含赠送）',fieldPercent(row.analogYield)],
       ['用于筛选的套内面积',fieldRange(pair(row.suiteLow,row.suiteHigh),' ㎡')],['套内面积取值口径',row.suiteType]
     ],[['实得和赠送依据',row.suiteNote],['套内估算依据',row.suiteBasis],
