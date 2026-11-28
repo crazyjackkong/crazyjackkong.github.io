@@ -1484,14 +1484,19 @@ function exportRequirements() {
   const meta=snapshot.meta;
   const rules={...bakedSnapshot.meta.requirements,...meta.requirements};
   const section=title=>String(rules[title] || '').trim().replace(/[；;]/g,'. ').replace(/[。.]$/,'');
-  const pieces=(title, pattern)=>section(title).split(pattern).map(s=>s.trim()).filter(Boolean);
+  const pieces=(title, pattern)=>section(title).split(pattern)
+    .map(s=>s.trim().replace(/^(?:\/\s*|按用户最近口径[，,]\s*)/,'' )).filter(Boolean);
+  const areaAndBath=pieces('面积、卫生间',/[，,。]/);
+  const verification=areaAndBath.filter(line=>line.startsWith('露台'));
+  const defaultChecks=section('朝向与噪声的本轮判定口径').replace(/^用户提出/,'');
+  if(defaultChecks)verification.push(defaultChecks);
   const hard=[section('行政条件').replace('城六区','西安城六区（新城、碑林、莲湖、雁塔、未央、灞桥）'),
     meta.budgetRule || bakedSnapshot.meta.budgetRule,
-    ...pieces('面积、卫生间',/[，,。]/),
+    ...areaAndBath.filter(line=>!line.startsWith('露台')),
     ...pieces('小区条件',/。/),
     ...pieces('朝向、噪声',/。/),
     ...pieces('年限',/\s+\/\s+|\.\s+|。/),
-    section('通勤距离（当前口径）'),section('朝向与噪声的本轮判定口径')].filter(Boolean);
+    section('通勤距离（当前口径）')].filter(Boolean);
   const f=filters();
   const label=id=>$(id).selectedOptions[0]?.textContent.trim() || '全部';
   const current=[
@@ -1511,6 +1516,7 @@ function exportRequirements() {
   const numbered=items=>items.map((line,i)=>(i+1)+'. '+line);
   const documentLines=['西安逐条选房要求',meta.edition && '数据日期 '+meta.edition,
     '', '硬性选房要求', ...numbered(hard),'','当前页面筛选', ...numbered(current)];
+  if(verification.length)documentLines.push('','核查口径',...numbered(verification));
   download('\ufeff'+documentLines.join('\r\n')+'\r\n','text/plain;charset=utf-8','西安逐条选房要求.txt');
   $('dataMenu').open=false;
   announce('已导出西安逐条选房要求。');
