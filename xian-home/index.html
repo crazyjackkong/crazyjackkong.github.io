@@ -1263,19 +1263,23 @@ function housesTab(body, all) {
 }
 
 function overviewTab(body, rows) {
-  const representative=matches.get(activeProject)?.[0] || rows[0];
-  const schoolRow=available(representative.school) ? representative : rows.find(row=>available(row.school)) || representative;
+  const filtered=matches.get(activeProject) || [];
+  const representative=filtered[0] || rows[0];
+  const referenceRows=[...filtered,...rows];
+  const schoolRow=referenceRows.find(row=>schoolNotes(row.school)[0]?.[0]==='小学') ||
+    referenceRows.find(row=>available(row.school)) || representative;
+  const gapRow=referenceRows.find(row=>available(row.gap)) || representative;
   const section=node('section','section-card');
   section.append(node('h3','','小区与周边'));
   const best=key=>truthy(representative[key]) ? representative[key] : rows.find(r=>truthy(r[key]))?.[key];
   appendData(section,[
-    ['板块',best('board')],['容积率',best('far')],['楼间距',listValue(best('gap'),' m')],
+    ['板块',best('board')],['容积率',best('far')],['楼间距',listValue(gapRow.gap,' m')],
     ['周边配套及城市界面',best('services')],['噪音',best('noise')]
   ],true);
   addNotes(section,[...schoolNotes(schoolRow.school),['划片依据',schoolRow.schoolBasis],
     ['常见关注点',best('issues')],['综合评价',best('opinion')],
     ['小红书摘要',best('xhs')],['抖音摘要',best('dy')]]);
-  appendLinks(section,{...representative.links,school:schoolRow.links?.school},
+  appendLinks(section,{...representative.links,school:schoolRow.links?.school,gap:gapRow.links?.gap},
     {community:'小区资料',school:'学校依据',gap:'楼间距依据',xhs:'小红书',dy:'抖音'});
   body.append(section);
   const routes=new Map();
