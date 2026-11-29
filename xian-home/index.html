@@ -1340,7 +1340,9 @@ function marketTab(body) {
       [row.resalePrice,''],[row.monthlyList,'（房天下）'],[row.secondList,'（幸福里）'],[row.cricListingPrice,'（克而瑞）']
     ];
     const cost=firstKnown(quotes,' 元/㎡');
-    const volume=firstKnown([[row.deals,''],[row.projectMonitorDeals,'（平台监测）'],
+    const dealsFromCards=row.trade==='二手' && row.deals===row.sampleDeals &&
+      row.links?.deals && row.links.deals===row.links.dealCards;
+    const volume=firstKnown([[row.deals,dealsFromCards?'（签约样本）':''],[row.projectMonitorDeals,'（平台监测）'],
       [row.newSigned,'（平台网签）'],[row.sampleDeals,'（样本）']],' 套');
     const salePrice=firstKnown([
       [row.dealPrice,row.dealPrice===row.cricPrice ? '（机构监测）' : ''],
