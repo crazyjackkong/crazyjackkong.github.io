@@ -699,7 +699,7 @@ async function importWorkbook(file, previous) {
 const listTitles = {
   listing:'房源来源',price:'价格来源',postedPrice:'备案或参考价',referencePrice:'同档价格来源',
   route:'驾车路线',baiduRoute:'百度驾车',walkRoute:'步行路线',metro:'地铁位置',time:'建成或交付依据',
-  floorplan:'户型来源',community:'小区资料',gap:'楼间距依据',school:'学校资料',xhs:'小红书',dy:'抖音',elevator:'梯户比来源'
+  floorplan:'户型来源',community:'小区资料',gap:'楼间距依据',school:'查看学区依据',xhs:'小红书',dy:'抖音',elevator:'梯户比来源'
 };
 const marketTitles = {listed:'挂牌来源',price:'价格来源',deals:'成交来源',official:'公示及批次',
   snapshot:'历史可售快照',ref58:'58参考价',cric:'克而瑞',focus:'搜狐焦点',report:'房天下月报',
@@ -828,15 +828,23 @@ function addNotes(parent, pairs) {
   }
 }
 
-function schoolNotes(value, showMissing=false) {
-  const lines = available(value) ? String(value).split('\n') : [];
-  const primary = lines.find(line => /^小学[ \t:：]+\S/.test(line));
-  const middle = lines.find(line => /^(初中|中学)[ \t:：]+\S/.test(line));
-  if (!showMissing && (!primary || !middle)) return [];
-  const context = lines.filter(line => line !== primary && line !== middle).join('\n').trim();
-  return [['小学',primary?.replace(/^小学[ \t:：]+/,'') || '公开资料未明确'],
-    ['初中',middle?.replace(/^(初中|中学)[ \t:：]+/,'') || '公开资料未明确'],
-    [primary || middle ? '学区说明' : '学区记录',context]];
+const primarySchoolLine = /^小学[ \t:：]+(\S.*)$/;
+const middleSchoolLine = /^(?:初中|中学)[ \t:：]+(\S.*)$/;
+
+function schoolLines(value) {
+  return available(value) ? String(value).split('\n').map(line=>line.trim()) : [];
+}
+
+function appendSchool(parent,row) {
+  const lines=schoolLines(row.school);
+  const primary=lines.find(line=>primarySchoolLine.test(line));
+  const middle=lines.find(line=>middleSchoolLine.test(line));
+  const missing='当前记录未明确';
+  appendData(parent,[['小学',primary?.match(primarySchoolLine)[1] || missing],
+    ['初中（中学）',middle?.match(middleSchoolLine)[1] || missing]]);
+  const context=lines.filter(line=>line!==primary && line!==middle).join('\n').trim();
+  addNotes(parent,[['划片说明',context],['门牌与划片依据',row.schoolBasis]]);
+  appendLinks(parent,row.links,{school:listTitles.school});
 }
 
 function appendLinks(parent, links, names) {
@@ -1177,6 +1185,11 @@ function listingCard(row) {
     ],[['交付或建成年限依据',row.deliveryBasis],['梯户比依据',row.elevatorBasis]],row.links,
     {time:listTitles.time,listing:listTitles.listing,...(row.elevatorRatio?{elevator:listTitles.elevator}:{})});
 
+    const school=node('section','detail-group');
+    school.append(node('h4','','学区'));
+    appendSchool(school,row);
+    panel.append(school);
+
     const prices=detailGroup(panel,'价格和计算',[
       ['筛选采用的参考总价',priceText(row)],['采用的价格性质',fieldValue(row.price.kind)],
       ['原表房源 / 户型报价',fieldValue(row.quoteText,' 万元')],
@@ -1218,12 +1231,12 @@ function listingCard(row) {
       ['通勤筛查',row.commuteStatus],['双图通勤判定',row.driveComparison]],
     row.links,{route:listTitles.route,baiduRoute:listTitles.baiduRoute,walkRoute:listTitles.walkRoute,metro:listTitles.metro});
 
-    detailGroup(panel,'小区、学区和口碑',[
+    detailGroup(panel,'小区和口碑',[
       ['容积率',fieldValue(row.far)],['楼间距',fieldValue(row.gap,' 米')]
-    ],[...schoolNotes(row.school,true),['划片依据',row.schoolBasis],['周边配套和城市界面',row.services],
+    ],[['周边配套和城市界面',row.services],
       ['噪音情况',row.noise],['住宅性质',row.ownership],['住宅性质判定依据',row.ownershipBasis],
       ['常见问题',row.issues],['综合评价',row.opinion],['小红书反馈',row.xhs],['抖音反馈',row.dy]],
-    row.links,{community:listTitles.community,school:listTitles.school,far:'容积率依据',gap:listTitles.gap,
+    row.links,{community:listTitles.community,far:'容积率依据',gap:listTitles.gap,
       ownership:'住宅性质来源',xhs:listTitles.xhs,dy:listTitles.dy});
 
     detailGroup(panel,'历史项目资料',[
@@ -1269,8 +1282,26 @@ function overviewTab(body, rows) {
   const filtered=matches.get(activeProject) || [];
   const representative=filtered[0] || rows[0];
   const referenceRows=[...filtered,...rows];
-  const schoolRow=referenceRows.find(row=>schoolNotes(row.school)[0]?.[0]==='小学') ||
-    referenceRows.find(row=>available(row.school)) || representative;
+  const schoolRows=referenceRows.filter(row=>schoolLines(row.school)
+    .some(line=>primarySchoolLine.test(line) || middleSchoolLine.test(line)));
+  const [schoolGroup,...otherSchoolGroups]=groupBy(schoolRows,row=>row.school).values();
+  const schoolRow=schoolGroup?.[0] || referenceRows.find(row=>available(row.school)) || representative;
+  const education=node('section','section-card');
+  education.append(node('h3','','学区'));
+  appendSchool(education,schoolRow);
+  if(otherSchoolGroups.length) {
+    addNotes(education,[['对应房源',listingLabel(schoolRow)]]);
+    const details=node('details','gap-records');
+    details.append(node('summary','','其他房源的学区记录（'+otherSchoolGroups.length+'）'));
+    for(const [row] of otherSchoolGroups) {
+      const group=node('section','detail-group');
+      group.append(node('h4','',listingLabel(row)));
+      appendSchool(group,row);
+      details.append(group);
+    }
+    education.append(details);
+  }
+  body.append(education);
   const measuredGaps=new Map();
   for (const row of referenceRows) {
     const gap=String(row.gap ?? '').trim();
@@ -1288,11 +1319,10 @@ function overviewTab(body, rows) {
     ['板块',best('board')],['容积率',fieldValue(farRow.far)],['楼间距',listValue(gapRow.gap,' m')],
     ['周边配套及城市界面',best('services')],['噪音',best('noise')]
   ],true);
-  addNotes(section,[...schoolNotes(schoolRow.school,true),['划片依据',schoolRow.schoolBasis],
-    ['常见关注点',best('issues')],['综合评价',best('opinion')],
+  addNotes(section,[['常见关注点',best('issues')],['综合评价',best('opinion')],
     ['小红书摘要',best('xhs')],['抖音摘要',best('dy')]]);
-  appendLinks(section,{...representative.links,school:schoolRow.links?.school,far:farRow.links?.far,gap:gapRow.links?.gap},
-    {community:'小区资料',school:'学校依据',far:'容积率依据',gap:'楼间距依据',xhs:'小红书',dy:'抖音'});
+  appendLinks(section,{...representative.links,far:farRow.links?.far,gap:gapRow.links?.gap},
+    {community:'小区资料',far:'容积率依据',gap:'楼间距依据',xhs:'小红书',dy:'抖音'});
   if (otherGaps.length) {
     const details=node('details','gap-records');
     details.append(node('summary','','其他楼间距记录（'+otherGaps.length+'）'));
