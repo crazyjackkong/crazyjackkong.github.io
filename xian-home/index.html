@@ -799,6 +799,8 @@ function rangeText(value, unit='', format=numberFormat) {
 function priceText(row) {
   if(row.status==='已归并')return '已归并';
   const shown=String(row.price.shown || '');
+  if (row.price.range && (row.calculationBasis || '').includes('仅有起价'))return numberFormat.format(row.price.range[0])+' 万起';
+  if (row.price.range && (row.calculationBasis || '').includes('总价上端不含'))return numberFormat.format(row.price.range[0])+' 至不足 '+numberFormat.format(row.price.range[1])+' 万';
   return row.price.range && /不足|不到|低于/.test(shown) ? shown : rangeText(row.price.range,' 万');
 }
 
@@ -1042,7 +1044,9 @@ function card(group) {
   if(rows.some(r=>bookPass(r)||personalPass(r)))tags.append(node('span','tag pass','已 PASS'));
   if(rows.some(r=>noteAt(roomNote(r)) || noteAt(projectNote(r.project))))tags.append(node('span','tag','有标注'));
   const metrics=node('div','metrics');
-  metrics.append(metric('总价参考',rangeText(price,' 万')),metric('驾车',rangeText(drive,' km',driveFormat)),
+  const fromPrice=price && rows.some(r=>(r.calculationBasis || '').includes('仅有起价'));
+  const groupAmount=fromPrice ? numberFormat.format(price[0])+' 万起' : rangeText(price,' 万');
+  metrics.append(metric('总价参考',groupAmount),metric('驾车',rangeText(drive,' km',driveFormat)),
     metric('明细',String(rows.length)+' 条'));
   el.append(tags);
   const rejected=rows.filter(row=>row.status==='不符' || personalPass(row));
